@@ -21,10 +21,7 @@
 html,body{height:100%;margin:0;background:#1c0009;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
-#cap{position:fixed;inset:auto 16px max(5.5vh,24px);text-align:center;color:#fff;pointer-events:none;transition:opacity .45s}
-#cap.off{opacity:0}
-#cap b{display:block;white-space:nowrap;font:italic 600 clamp(22px,min(5.4vh,7.4vw),54px)/1.15 Love,LoveG,LoveX,"Cormorant Garamond",Georgia,serif;text-shadow:0 0 14px #ff5c8fcc,0 0 38px #ff2d6f99}
-#cap span{display:block;margin-top:4px;font:500 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#ffd5df}
+#msg{position:fixed;inset:auto 16px 40%;margin:0;text-align:center;color:#fff;font:18px/1.5 system-ui,sans-serif}
 #snd{position:fixed;top:16px;right:16px;min-height:44px;min-width:44px;padding:0 14px;display:flex;align-items:center;gap:9px;border:1px solid #ff8fb066;border-radius:22px;background:#3a0018b3;color:#ffe3ea;font:500 15px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer}
 #snd:hover{background:#5c0028cc}
 #snd:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -35,7 +32,7 @@ canvas:active{cursor:grabbing}
 </head>
 <body>
 <canvas id="cv" role="img" aria-label="Объёмное сердце из слов «Я тебя люблю» на разных языках"></canvas>
-<div id="cap" class="off"><b id="capText">Я тебя люблю, Аделина</b><span id="capLang">Русский</span></div>
+<p id="msg" hidden>Чтобы увидеть сердце, откройте сайт в браузере с поддержкой WebGL 2</p>
 <audio id="song" src="music.mp3" loop preload="auto"></audio>
 <button id="snd" type="button" aria-label="Включить музыку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5m0-5l-5 5"/></svg><span>Включить музыку</span></button>
 <script>
@@ -95,12 +92,10 @@ const LANGS = [
   ['Aku cinta kamu, Adelina','Bahasa Indonesia'],
   ['Mi amas vin, Adelina','Esperanto']
 ];
-const INTRO = [0,1,2,3,4,5];      // подписи, пока сердце собирается и вращается
 const FIRST_TOUR = [0,6,7,8];     // к каким фразам камера летит в первый раз
 const RU_SHARE = .17;             // доля «Я тебя люблю» в сердце
 
-const cv = document.getElementById('cv'), cap = document.getElementById('cap');
-const capText = document.getElementById('capText'), capLang = document.getElementById('capLang');
+const cv = document.getElementById('cv');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FAMILY = 'Love,LoveG,LoveX,"Cormorant Garamond",Georgia,serif';
 const TAU = Math.PI*2, FOV = Math.tan(20*Math.PI/180);
@@ -110,7 +105,7 @@ const inOut = k => k<.5 ? 4*k*k*k : 1-Math.pow(-2*k+2,3)/2;
 const rnd = (a=1,b) => b===undefined ? Math.random()*a : a+Math.random()*(b-a);
 
 const gl = cv.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
-if(!gl){ capText.textContent = LANGS[0][0]; capLang.textContent = 'Для 3D-сердца нужен браузер с WebGL 2'; cap.classList.remove('off'); }
+if(!gl) document.getElementById('msg').hidden = false;
 else (document.fonts ? Promise.all([
   document.fonts.load('italic 600 40px Love','Я тебя люблю I'), document.fonts.load('italic 600 40px LoveG','Σ’ αγαπώ ə'), document.fonts.load('italic 600 40px LoveX',LANGS.map(l=>l[0]).join('')) ]).catch(()=>{}) : Promise.resolve()).then(start);
 
@@ -225,23 +220,16 @@ function start(){
   const resize = () => { dpr = Math.min(devicePixelRatio||1,maxDpr); cv.width = Math.max(1,Math.round(cv.clientWidth*dpr)); cv.height = Math.max(1,Math.round(cv.clientHeight*dpr));
     aspect = cv.width/cv.height; gl.viewport(0,0,cv.width,cv.height); };
   addEventListener('resize',resize); resize();
-  const wide = () => { const d = Math.max(2.05/(2*FOV*.6), 2.72/(2*FOV*aspect*.94)); return {x:0,y:-.05*d*FOV*2,z:d}; };
+  const wide = () => { const d = Math.max(2.05/(2*FOV*.7), 2.72/(2*FOV*aspect*.94)); return {x:0,y:0,z:d}; };
   const close = w => { const c=cells[w.l], ww=w.s*c.w/EM, d=Math.max(ww/(2*FOV*aspect*(aspect>1?.42:.86)), w.s/(2*FOV*.13)); return {x:w.x,y:w.y-.02,z:w.z+d}; };
-
-  /* ───────── Подпись ───────── */
-  const fit = () => { capText.style.fontSize = ''; const k = cap.clientWidth/capText.scrollWidth; if(k<1) capText.style.fontSize = parseFloat(getComputedStyle(capText).fontSize)*k*.98+'px'; };
-  addEventListener('resize',fit);
-  let capTimer = 0, capNow = -1;
-  const caption = i => { if(i===capNow) return; capNow = i; clearTimeout(capTimer); cap.classList.add('off');
-    if(i>=0) capTimer = setTimeout(() => { capText.textContent = LANGS[i][0]; fit(); capLang.textContent = LANGS[i][1]; cap.classList.remove('off'); }, 430); };
 
   /* ───────── Управление: тяни, чтобы крутить; нажми, чтобы разбросать ───────── */
   let now = 0, mode = 'spin', rotY = calm ? 0 : -8.1, vel = .8, tilt = 0, tiltT = 0, settle = null, modeAt = 0, lastTouch = -99, down = null;
-  let cam = {x:0,y:0,z:6}, flight = null, focus = null, focusAmt = 0, step = 0, stepAt = 0, zoom = 0, spinCap = 0;
+  let cam = {x:0,y:0,z:6}, flight = null, focus = null, focusAmt = 0, step = 0, stepAt = 0, zoom = 0;
   const ASSEMBLE = calm ? -9 : 2.1, WHOLE = ASSEMBLE+3.4;
   const fly = (to,dur) => { flight = {a:{...cam},to,t0:now,dur}; };
   const setMode = m => { mode = m; modeAt = now; };
-  const goFree = () => { if(mode==='tour'||mode==='out'){ focus = null; fly(null,1.2); caption(-1); } settle = null; setMode('free'); };
+  const goFree = () => { if(mode==='tour'||mode==='out'){ focus = null; fly(null,1.2); } settle = null; setMode('free'); };
   const burst = () => { for(const w of W){ const l=Math.hypot(w.x,w.y,w.z)||1, k=rnd(2.5,9); w.vx+=(w.x/l+rnd(-.5,.5))*k; w.vy+=(w.y/l+rnd(-.5,.5))*k; w.vz+=(w.z/l+rnd(-.5,.5))*k; } };
   cv.addEventListener('pointerdown', e => { down = {x:e.clientX,y:e.clientY,lx:e.clientX,moved:false}; try{ cv.setPointerCapture(e.pointerId); }catch{} });
   cv.addEventListener('pointermove', e => {
@@ -258,30 +246,26 @@ function start(){
   const beat = t => { const p = (t%1.25)/1.25; return Math.exp(-(((p-.08)/.07)**2))+.6*Math.exp(-(((p-.3)/.08)**2)); };
 
   function director(dt){
-    if(now < WHOLE+.4) spinCap = now<ASSEMBLE ? 0 : now<ASSEMBLE+2.6 ? 1 : 2;
-    if(calm){ caption(INTRO[Math.floor(now/6)%INTRO.length]); if(mode==='free' && !down) vel *= .94; if(mode==='free') rotY += vel*dt; return; }
+    if(calm){ if(mode==='free' && !down) vel *= .94; if(mode==='free') rotY += vel*dt; return; }
     if(mode==='spin' || mode==='free'){
       if(!down){ vel += (.8-vel)*Math.min(1,dt*1.4); rotY += vel*dt; }
       const ready = mode==='spin' ? now>WHOLE && now-modeAt>2.6 : now-lastTouch>5;
       if(ready && !down){ const b = Math.ceil((rotY+.9)/TAU)*TAU, dur = clamp((b-rotY)*1.45,2,8.5); settle = {a:rotY,b,t0:now,dur,m:clamp(vel*dur,0,3*(b-rotY))}; setMode('settle'); }
-      if(mode==='spin' && now>.4) caption(INTRO[spinCap]);
     } else if(mode==='settle'){
       const k = clamp((now-settle.t0)/settle.dur,0,1), k2=k*k, k3=k2*k;
       rotY = settle.a*(2*k3-3*k2+1)+settle.m*(k3-2*k2+k)+settle.b*(-2*k3+3*k2);
-      caption(k<.75 ? 3 : 4);
       if(k===1){ rotY = 0; setMode('show'); }
     } else if(mode==='show'){
-      if(now-modeAt>2.2) caption(5);
       if(now-modeAt>3.6){ setMode('tour'); step = -1; stepAt = -99; }
     } else if(mode==='tour'){
       const hold = step===0 ? 4.1 : 3.9;
       if(focus && now-stepAt>hold-.75) focus = null;
       if(step<0 || now-stepAt>hold){
         step++; stepAt = now;
-        if(step<tour.length){ focus = tour[step]; const t=focus; fly(() => close(t), step ? 1.7 : 1.9); caption(focus.l); }
+        if(step<tour.length){ focus = tour[step]; const t=focus; fly(() => close(t), step ? 1.7 : 1.9); }
         else { fly(null,2.1); setMode('out'); }
       }
-    } else if(mode==='out' && now-modeAt>4){ tour = pickTour(); spinCap = Math.floor(rnd(6)); vel = .1; setMode('spin'); }
+    } else if(mode==='out' && now-modeAt>4){ tour = pickTour(); vel = .1; setMode('spin'); }
   }
 
   let last = 0, t00 = 0, order = W.slice();
